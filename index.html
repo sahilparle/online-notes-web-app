@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Online Notes App</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    background: linear-gradient(135deg, #74ebd5, #9face6);
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 650px;
+    margin: 40px auto;
+    background-color: #ffffff;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+textarea {
+    width: 100%;
+    height: 110px;
+    padding: 12px;
+    font-size: 16px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    resize: none;
+}
+
+input[type="file"] {
+    margin: 10px 0;
+}
+
+button {
+    padding: 10px 14px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#addNoteBtn {
+    width: 100%;
+    background: #28a745;
+    color: white;
+    font-size: 16px;
+    margin-bottom: 20px;
+}
+
+.note-card {
+    background: #fdfdfd;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 10px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+}
+
+.note-card p {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.open-btn { background:#17a2b8;color:#fff; }
+.edit-btn { background:#007bff;color:#fff; }
+.delete-btn { background:#dc3545;color:#fff; }
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+}
+
+.modal-content {
+    background: white;
+    max-width: 600px;
+    margin: 10% auto;
+    padding: 25px;
+    border-radius: 12px;
+}
+
+.close-btn {
+    background: #dc3545;
+    color: white;
+    float: right;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <h1>Online Notes App</h1>
+
+    <textarea id="noteInput" placeholder="Write your note here..."></textarea>
+    <input type="file" id="fileInput">
+    <button id="addNoteBtn">Add Note</button>
+
+    <div id="notesContainer"></div>
+</div>
+
+<!-- VIEW MODAL -->
+<div class="modal" id="noteModal">
+    <div class="modal-content">
+        <button class="close-btn" onclick="closeModal()">Close</button>
+        <h3>Note Details</h3>
+        <p id="modalText"></p>
+        <div id="modalFile"></div>
+    </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal" id="editModal">
+    <div class="modal-content">
+        <button class="close-btn" onclick="closeEditModal()">Close</button>
+        <h3>Edit Note</h3>
+
+        <textarea id="editText"></textarea>
+        <input type="file" id="editFile">
+
+        <div id="existingFilePreview"></div>
+
+        <button id="saveEditBtn" style="margin-top:10px;background:#28a745;color:#fff;">
+            Save Changes
+        </button>
+    </div>
+</div>
+
+<script>
+let notes = [];
+let currentEditId = null;
+
+// LOAD NOTES
+window.onload = () => {
+    const data = localStorage.getItem("notes");
+    if (data) {
+        notes = JSON.parse(data);
+        displayNotes();
+    }
+};
+
+// ADD NOTE
+addNoteBtn.onclick = () => {
+    const text = noteInput.value.trim();
+    const file = fileInput.files[0];
+
+    if (!text && !file) {
+        alert("Add text or file");
+        return;
+    }
+
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+            saveNote(text, file, reader.result);
+        };
+        reader.readAsDataURL(file);
+    } else {
+        saveNote(text, null, null);
+    }
+
+    noteInput.value = "";
+    fileInput.value = "";
+};
+
+// SAVE NOTE
+function saveNote(text, file, fileData) {
+    notes.push({
+        id: Date.now(),
+        content: text,
+        fileName: file ? file.name : null,
+        fileType: file ? file.type : null,
+        fileData: fileData
+    });
+
+    localStorage.setItem("notes", JSON.stringify(notes));
+    displayNotes();
+}
+
+// DISPLAY NOTES
+function displayNotes() {
+    notesContainer.innerHTML = "";
+
+    notes.forEach(note => {
+        const card = document.createElement("div");
+        card.className = "note-card";
+
+        card.innerHTML = `
+            <p>${note.content || "(File only)"}</p>
+            <button class="open-btn">Open</button>
+            <button class="edit-btn">Edit</button>
+            <button class="delete-btn">Delete</button>
+        `;
+
+        card.querySelector(".open-btn").onclick = () => openNote(note);
+        card.querySelector(".edit-btn").onclick = () => editNote(note.id);
+        card.querySelector(".delete-btn").onclick = () => deleteNote(note.id);
+
+        notesContainer.appendChild(card);
+    });
+}
+
+// OPEN NOTE
+function openNote(note) {
+    modalText.innerText = note.content || "";
+    modalFile.innerHTML = "";
+
+    if (note.fileData) {
+        if (note.fileType.startsWith("image/")) {
+            modalFile.innerHTML = `<img src="${note.fileData}" style="max-width:100%;">`;
+        } else {
+            modalFile.innerHTML = `<a href="${note.fileData}" download="${note.fileName}">Download ${note.fileName}</a>`;
+        }
+    }
+    noteModal.style.display = "block";
+}
+
+function closeModal() {
+    noteModal.style.display = "none";
+}
+
+// DELETE NOTE
+function deleteNote(id) {
+    notes = notes.filter(n => n.id !== id);
+    localStorage.setItem("notes", JSON.stringify(notes));
+    displayNotes();
+}
+
+// EDIT NOTE
+function editNote(id) {
+    const note = notes.find(n => n.id === id);
+    if (!note) return;
+
+    currentEditId = id;
+    editText.value = note.content || "";
+    existingFilePreview.innerHTML = "";
+
+    if (note.fileData) {
+        if (note.fileType.startsWith("image/")) {
+            existingFilePreview.innerHTML = `<img src="${note.fileData}" style="max-width:100%;margin-top:10px;">`;
+        } else {
+            existingFilePreview.innerHTML = `<a href="${note.fileData}" download="${note.fileName}">Existing file: ${note.fileName}</a>`;
+        }
+    }
+
+    editModal.style.display = "block";
+}
+
+// SAVE EDIT
+saveEditBtn.onclick = () => {
+    const note = notes.find(n => n.id === currentEditId);
+    if (!note) return;
+
+    note.content = editText.value.trim();
+    const newFile = editFile.files[0];
+
+    if (newFile) {
+        const reader = new FileReader();
+        reader.onload = () => {
+            note.fileName = newFile.name;
+            note.fileType = newFile.type;
+            note.fileData = reader.result;
+
+            localStorage.setItem("notes", JSON.stringify(notes));
+            closeEditModal();
+            displayNotes();
+        };
+        reader.readAsDataURL(newFile);
+    } else {
+        localStorage.setItem("notes", JSON.stringify(notes));
+        closeEditModal();
+        displayNotes();
+    }
+};
+
+function closeEditModal() {
+    editModal.style.display = "none";
+    editFile.value = "";
+    currentEditId = null;
+}
+</script>
+
+</body>
+</html>
